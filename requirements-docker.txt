@@ -3,7 +3,7 @@
 # provided by wesense-ingester-core installed separately.
 
 # Protobuf for WeSense v2 format
-protobuf>=7.36.2
+protobuf>=7.37.0
 
 # TTN webhook support (optional, only needed if TTN_WEBHOOK_ENABLED=true)
 flask>=3.1.3
