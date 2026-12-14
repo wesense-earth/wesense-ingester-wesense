@@ -2,7 +2,7 @@
 paho-mqtt>=2.2.0,<3.0.0
 
 # Protobuf for WeSense v2 format
-protobuf>=7.36.2
+protobuf>=7.37.0
 
 # Configuration
 pyyaml>=6.0.4,<7.0
