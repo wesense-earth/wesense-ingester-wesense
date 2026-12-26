@@ -170,7 +170,7 @@ enum SensorModel {
   CM1106C = 12;               // Cubic CM1106-C NDIR CO2 (I2C or UART)
   TMP117 = 13;                // TI high-precision temperature (±0.1°C)
   AXP2101 = 14;               // X-Powers PMU (battery management)
-  MS5611 = 15;                // TE high-precision barometric pressure
+  MS5611 = 15;                 // TE Connectivity high-precision barometric pressure
 }
 
 // DeploymentType - Indoor/Outdoor classification
@@ -288,6 +288,7 @@ message SensorReadingV2 {
   string node_name = 11;              // Friendly name, max 24 chars - v2.1
   string node_info = 12;              // Physical setup description, max 64 chars - v2.2
   string node_info_url = 13;          // URL to detailed documentation, max 96 chars - v2.2
+  string firmware_version = 14;       // e.g. "v1.0.0-alpha.7", max 32 chars - v2.4
 
   // === DEPRECATED (v2.0 compatibility) ===
   // Use board_type instead for new implementations
@@ -317,7 +318,7 @@ message DeviceMetadataV2 {
   BoardType board_type = 6;           // Hardware type
   DeploymentType deployment_type = 7; // Indoor/Outdoor/Mixed
   string node_name = 8;               // Friendly name, max 24 chars
-  string firmware_version = 9;        // e.g., "2.1.0", max 16 chars
+  string firmware_version = 9;        // e.g. "v1.0.0-alpha.7", max 32 chars
   string node_info = 11;              // Physical setup description, max 64 chars - v2.2
   string node_info_url = 12;          // URL to detailed documentation, max 96 chars - v2.2
 
