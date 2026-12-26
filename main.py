@@ -369,6 +369,7 @@ class WeSenseIngester:
                 "node_name": msg.node_name or None,
                 "node_info": msg.node_info or None,
                 "node_info_url": msg.node_info_url or None,
+                "firmware_version": msg.firmware_version or None,
                 "deployment_type": DEPLOYMENT_TYPE_MAP.get(
                     deployment_type_name, "UNKNOWN"
                 ),
@@ -530,6 +531,7 @@ class WeSenseIngester:
                 "node_name": decoded.get("node_name") or "",
                 "node_info": decoded.get("node_info") or "",
                 "node_info_url": decoded.get("node_info_url") or "",
+                "firmware_version": decoded.get("firmware_version") or "",
                 "location_source": "gps",
                 "network_source": "mqtt",
             })
@@ -574,6 +576,7 @@ class WeSenseIngester:
         node_name = decoded.get("node_name") or ""
         node_info = decoded.get("node_info") or ""
         node_info_url = decoded.get("node_info_url") or ""
+        firmware_version = decoded.get("firmware_version") or ""
         geo_country = ""
         geo_subdivision = ""
 
@@ -598,6 +601,8 @@ class WeSenseIngester:
                 node_info = cached.get("node_info", "")
             if not node_info_url:
                 node_info_url = cached.get("node_info_url", "")
+            if not firmware_version:
+                firmware_version = cached.get("firmware_version", "")
             geo_country = cached.get("geo_country", "")
             geo_subdivision = cached.get("geo_subdivision", "")
 
@@ -654,6 +659,7 @@ class WeSenseIngester:
                 "node_name": node_name or "",
                 "node_info": node_info or "",
                 "node_info_url": node_info_url or "",
+                "firmware_version": firmware_version,
                 "location_source": "gps",
                 "network_source": network_source,
             })
