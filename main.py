@@ -20,7 +20,6 @@ Usage:
 """
 
 import base64
-import hashlib
 import hmac
 import json
 import logging
@@ -231,6 +230,11 @@ def ttn_radio(uplink_message: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ── MetadataCache (LoRa split-message support) ───────────────────────
+
+def ttn_authorised(auth, secret: str) -> bool:
+    """The Things Network does not sign webhooks; it sends basic authentication."""
+    return bool(auth and auth.type == "basic" and hmac.compare_digest((auth.password or "").encode(), secret.encode()))
+
 
 class MetadataCache:
     """
@@ -802,6 +806,16 @@ class WeSenseIngester:
             )
             return
 
+        # The endpoint is meant to be reached from the internet, and what it accepts is signed
+        # as this station's, so it never runs open.
+        webhook_secret = os.getenv("TTN_WEBHOOK_SECRET")
+        if not webhook_secret:
+            raise SystemExit(
+                "TTN_WEBHOOK_ENABLED is true but TTN_WEBHOOK_SECRET is empty. Set it in .env to a long "
+                "random value, and give the same value as the password of the webhook's basic "
+                "authentication in The Things Network."
+            )
+
         app = Flask("ttn_webhook")
         app.logger.setLevel(logging.WARNING)
         app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024  # 1MB — TTN payloads are tiny
@@ -822,15 +836,8 @@ class WeSenseIngester:
         @app.route("/ttn/uplink", methods=["POST"])
         def ttn_uplink():
             try:
-                # Verify signature if configured
-                webhook_secret = os.getenv("TTN_WEBHOOK_SECRET")
-                if webhook_secret:
-                    signature = request.headers.get("X-Downlink-Apikey", "")
-                    expected = hmac.new(
-                        webhook_secret.encode(), request.data, hashlib.sha256
-                    ).hexdigest()
-                    if not hmac.compare_digest(signature, expected):
-                        return jsonify({"error": "Invalid signature"}), 401
+                if not ttn_authorised(request.authorization, webhook_secret):
+                    return jsonify({"error": "Unauthorised"}), 401
 
                 data = request.get_json()
                 if not data:
