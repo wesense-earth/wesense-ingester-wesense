@@ -122,7 +122,7 @@ WeSense Sensors
 | `WESENSE_OUTPUT_PORT` | `1883` | Output MQTT port |
 | `TTN_WEBHOOK_ENABLED` | `false` | Enable TTN webhook HTTP server |
 | `TTN_WEBHOOK_PORT` | `5000` | TTN webhook listen port |
-| `TTN_WEBHOOK_SECRET` | | HMAC-SHA256 webhook verification |
+| `TTN_WEBHOOK_SECRET` | | Required when the webhook is enabled. In The Things Network, set the webhook's basic authentication to user `wesense` and this value as the password |
 | `DEBUG` | `false` | Enable debug logging |
 
 ## Output
