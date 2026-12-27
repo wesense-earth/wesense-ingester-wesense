@@ -206,14 +206,27 @@ DEPLOYMENT_TYPE_MAP = {
 
 
 def ttn_radio(uplink_message: Dict[str, Any]) -> Dict[str, Any]:
-    """Speed and signal of an uplink as The Things Network reports them, at its strongest gateway."""
-    lora = uplink_message.get("settings", {}).get("data_rate", {}).get("lora", {})
-    heard = [g for g in uplink_message.get("rx_metadata", []) if g.get("rssi") is not None]
-    best = max(heard, key=lambda g: g["rssi"]) if heard else {}
+    """Speed and signal of an uplink as The Things Network reports them, at its strongest gateway.
+
+    The webhook is outside input: anything that is not a sensible number is left empty,
+    because one value the database cannot hold would fail a whole batch of inserts.
+    """
+    def get(obj, key):
+        return obj.get(key) if isinstance(obj, dict) else None
+
+    def number(value, low, high, kind):
+        ok = type(value) in (int, float) and low <= value <= high and kind(value) == value
+        return kind(value) if ok else None
+
+    lora = get(get(get(uplink_message, "settings"), "data_rate"), "lora")
+    gateways = get(uplink_message, "rx_metadata")
+    heard = [(rssi, g) for g in (gateways if isinstance(gateways, list) else [])
+             if (rssi := number(get(g, "rssi"), -200, 50, int)) is not None]
+    rssi, best = max(heard, key=lambda pair: pair[0]) if heard else (None, None)
     return {
-        "lora_spreading_factor": lora.get("spreading_factor"),
-        "lora_rssi": best.get("rssi"),
-        "lora_snr": best.get("snr"),
+        "lora_spreading_factor": number(get(lora, "spreading_factor"), 5, 12, int),
+        "lora_rssi": rssi,
+        "lora_snr": number(get(best, "snr"), -50, 50, float),
     }
 
 
@@ -261,12 +274,15 @@ class MetadataCache:
     def update(self, device_id: int, metadata: Dict[str, Any]):
         # A node splits its details over several packets when the radio is slow, so an
         # empty field means "not in this packet" and keeps what an earlier one said.
+        # Each field ages on its own: one cleared on the node goes after max_age.
         with self.lock:
-            old = self.get(device_id)
-            if old:
-                metadata = {**old, **{k: v for k, v in metadata.items() if v not in (None, "", {})}}
-            metadata["cached_at"] = time.time()
-            self.cache[device_id] = metadata
+            now = time.time()
+            said = {k: v for k, v in metadata.items() if v not in (None, "", {})}
+            old = self.get(device_id) or {}
+            seen = {k: t for k, t in old.get("seen", {}).items() if now - t <= self.max_age_seconds}
+            seen.update(dict.fromkeys(said, now))
+            kept = {k: old[k] for k in seen if k in old}
+            self.cache[device_id] = {**metadata, **kept, **said, "seen": seen, "cached_at": now}
             self._save_to_disk()
 
     def get(self, device_id: int) -> Optional[Dict[str, Any]]:

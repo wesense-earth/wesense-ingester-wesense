@@ -99,3 +99,28 @@ def test_no_radio_figures_without_the_webhook():
     ing._process_lora_metadata("t", details(**WHERE))
     ing._process_lora_reading("t", reading(1))
     assert ing.pipeline.seen[0]["lora_rssi"] is None
+
+
+def test_ttn_radio_rejects_values_the_database_cannot_hold():
+    """The webhook is outside input: one bad number must not fail a whole batch of inserts."""
+    for sf, rssi, snr in [("9", "x", "y"), (99, 10**9, float("nan")), (True, False, float("inf")),
+                          (9.5, -40000, 1e9)]:
+        uplink = {"settings": {"data_rate": {"lora": {"spreading_factor": sf}}},
+                  "rx_metadata": [{"rssi": rssi, "snr": snr}]}
+        assert set(main.ttn_radio(uplink).values()) == {None}, (sf, rssi, snr)
+    for bad in [{"settings": None}, {"rx_metadata": None}, {"rx_metadata": ["x"]},
+                {"settings": {"data_rate": "SF9"}}]:
+        assert set(main.ttn_radio(bad).values()) == {None}, bad
+
+
+def test_field_no_longer_sent_expires():
+    """A name or note cleared on the node goes once it has not been sent for max_age."""
+    ing = ingester()
+    cache = ing.metadata_cache
+    ing._process_lora_metadata("t", details(node_info="private note", node_name="Office", **WHERE))
+    cache.cache[DEVICE]["cached_at"] -= 3600
+    cache.cache[DEVICE]["seen"] = {k: v - cache.max_age_seconds - 1 if k == "node_info" else v
+                                   for k, v in cache.cache[DEVICE]["seen"].items()}
+    ing._process_lora_metadata("t", details(node_name="Office", **WHERE))
+    cached = cache.get(DEVICE)
+    assert not cached.get("node_info") and cached["node_name"] == "Office"
