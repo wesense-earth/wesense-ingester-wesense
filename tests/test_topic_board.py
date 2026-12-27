@@ -32,6 +32,14 @@ def test_a_reading_claiming_to_be_another_board_is_dropped(caplog):
     assert "not the board its topic names" in caplog.text
 
 
+def test_padding_a_name_with_zeros_does_not_make_it_another_board():
+    assert route("wesense/v2/wifi/nz/auk/x_1c20d962f8b80000") is None
+
+
+def test_a_name_with_control_characters_is_dropped():
+    assert route("wesense/v2/wifi/nz/auk/a\nb_1c20d962f8b8") is None
+
+
 def test_a_wifi_topic_is_never_handled_as_lora():
     assert route("wesense/v2/wifi/lora/x/shed_010203040506") is None
     assert route("wesense/v2/wifi/nz/lora/metadata/shed_010203040506") is None

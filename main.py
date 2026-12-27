@@ -312,13 +312,15 @@ class MetadataCache:
 
 def topic_device_id(topic: str):
     """The device ID a board's messages carry, from the name it has in its topic (the MAC, reversed)."""
+    # Read exactly as the deploy repo's claims service reads it: a name the two took differently
+    # would get past the broker's claim check.
     found = re.fullmatch(r"wesense/v2/wifi/[^/]+/[^/]+/[^/]*_([0-9a-f]{12}|[0-9a-f]{16})", topic)
-    if not found:
+    if not found or not topic.isprintable():
         return None
     mac = bytes.fromhex(found[1])[::-1]
     if len(mac) == 8 and mac[3:5] == b"\xff\xfe":   # C6 reports the 6-byte address inside its 8-byte one
         mac = mac[:3] + mac[5:]
-    return f"wesense_{mac.hex():0>16}"
+    return f"wesense_{mac.hex():0>16}" if len(mac) == 6 else None
 
 
 class WeSenseIngester:
@@ -528,7 +530,7 @@ class WeSenseIngester:
 
         # The broker decides who may publish to a topic, so the message must be from that board.
         if topic.startswith("wesense/v2/wifi/") and topic_device_id(topic) != device_id:
-            self.logger.warning("Dropped a reading from %s: not the board its topic names (%s)", device_id, topic)
+            self.logger.warning("Dropped a reading from %s: not the board its topic names (%r)", device_id, topic)
             return
 
         if self._check_future_timestamp(timestamp, device_id, decoded.get("node_name")):
