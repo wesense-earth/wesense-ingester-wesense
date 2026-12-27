@@ -279,7 +279,10 @@ class MetadataCache:
             now = time.time()
             said = {k: v for k, v in metadata.items() if v not in (None, "", {})}
             old = self.get(device_id) or {}
-            seen = {k: t for k, t in old.get("seen", {}).items() if now - t <= self.max_age_seconds}
+            # An entry saved without "seen" had all its fields said when it was cached.
+            before = old["seen"] if "seen" in old else {
+                k: old["cached_at"] for k, v in old.items() if k != "cached_at" and v not in (None, "", {})}
+            seen = {k: t for k, t in before.items() if now - t <= self.max_age_seconds}
             seen.update(dict.fromkeys(said, now))
             kept = {k: old[k] for k in seen if k in old}
             self.cache[device_id] = {**metadata, **kept, **said, "seen": seen, "cached_at": now}

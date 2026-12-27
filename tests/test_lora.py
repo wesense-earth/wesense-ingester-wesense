@@ -124,3 +124,10 @@ def test_field_no_longer_sent_expires():
     ing._process_lora_metadata("t", details(node_name="Office", **WHERE))
     cached = cache.get(DEVICE)
     assert not cached.get("node_info") and cached["node_name"] == "Office"
+
+
+def test_entry_cached_by_the_previous_version_keeps_its_fields():
+    cache = main.MetadataCache()
+    cache.cache[7] = {"latitude": -36.8, "cached_at": main.time.time() - 60}
+    cache.update(7, {"node_name": "Office"})
+    assert cache.get(7)["latitude"] == -36.8
