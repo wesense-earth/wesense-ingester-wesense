@@ -24,6 +24,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -308,6 +309,20 @@ class MetadataCache:
 
 # ── WeSenseIngester ───────────────────────────────────────────────────
 
+
+def topic_device_id(topic: str):
+    """The device ID a board's messages carry, from the name it has in its topic (the MAC, reversed)."""
+    # Read exactly as the deploy repo's claims service reads it: a name the two took differently
+    # would get past the broker's claim check.
+    found = re.fullmatch(r"wesense/v2/wifi/[^/]+/[^/]+/[^/]*_([0-9a-f]{12}|[0-9a-f]{16})", topic)
+    if not found or not topic.isprintable():
+        return None
+    mac = bytes.fromhex(found[1])[::-1]
+    if len(mac) == 8 and mac[3:5] == b"\xff\xfe":   # C6 reports the 6-byte address inside its 8-byte one
+        mac = mac[:3] + mac[5:]
+    return f"wesense_{mac.hex():0>16}" if len(mac) == 6 else None
+
+
 class WeSenseIngester:
     """
     Unified WeSense ingester handling WiFi, LoRa, and TTN webhook inputs.
@@ -512,6 +527,11 @@ class WeSenseIngester:
 
         device_id = decoded["device_id"]
         timestamp = decoded["timestamp"]
+
+        # The broker decides who may publish to a topic, so the message must be from that board.
+        if topic.startswith("wesense/v2/wifi/") and topic_device_id(topic) != device_id:
+            self.logger.warning("Dropped a reading from %s: not the board its topic names (%r)", device_id, topic)
+            return
 
         if self._check_future_timestamp(timestamp, device_id, decoded.get("node_name")):
             return
@@ -783,9 +803,10 @@ class WeSenseIngester:
                 return
 
             # Route by topic
-            if "/lora/metadata/" in msg.topic:
+            wifi = msg.topic.startswith("wesense/v2/wifi/")   # its other parts are the sender's choice
+            if not wifi and "/lora/metadata/" in msg.topic:
                 self._process_lora_metadata(msg.topic, msg.payload)
-            elif "/lora/" in msg.topic or msg.topic.endswith("/lora"):
+            elif not wifi and ("/lora/" in msg.topic or msg.topic.endswith("/lora")):
                 self._process_lora_reading(msg.topic, msg.payload)
             else:
                 self._process_wifi_reading(msg.topic, msg.payload)
