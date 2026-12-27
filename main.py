@@ -205,6 +205,31 @@ DEPLOYMENT_TYPE_MAP = {
 }
 
 
+def ttn_radio(uplink_message: Dict[str, Any]) -> Dict[str, Any]:
+    """Speed and signal of an uplink as The Things Network reports them, at its strongest gateway.
+
+    The webhook is outside input: anything that is not a sensible number is left empty,
+    because one value the database cannot hold would fail a whole batch of inserts.
+    """
+    def get(obj, key):
+        return obj.get(key) if isinstance(obj, dict) else None
+
+    def number(value, low, high, kind):
+        ok = type(value) in (int, float) and low <= value <= high and kind(value) == value
+        return kind(value) if ok else None
+
+    lora = get(get(get(uplink_message, "settings"), "data_rate"), "lora")
+    gateways = get(uplink_message, "rx_metadata")
+    heard = [(rssi, g) for g in (gateways if isinstance(gateways, list) else [])
+             if (rssi := number(get(g, "rssi"), -200, 50, int)) is not None]
+    rssi, best = max(heard, key=lambda pair: pair[0]) if heard else (None, None)
+    return {
+        "lora_spreading_factor": number(get(lora, "spreading_factor"), 5, 12, int),
+        "lora_rssi": rssi,
+        "lora_snr": number(get(best, "snr"), -50, 50, float),
+    }
+
+
 # ── MetadataCache (LoRa split-message support) ───────────────────────
 
 class MetadataCache:
@@ -220,7 +245,7 @@ class MetadataCache:
         self.cache: Dict[int, Dict[str, Any]] = {}
         self.cache_file = cache_file
         self.max_age_seconds = max_age_hours * 3600
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.logger = logging.getLogger("MetadataCache")
 
         if cache_file:
@@ -247,9 +272,20 @@ class MetadataCache:
             self.logger.warning("Failed to save metadata cache: %s", e)
 
     def update(self, device_id: int, metadata: Dict[str, Any]):
+        # A node splits its details over several packets when the radio is slow, so an
+        # empty field means "not in this packet" and keeps what an earlier one said.
+        # Each field ages on its own: one cleared on the node goes after max_age.
         with self.lock:
-            metadata["cached_at"] = time.time()
-            self.cache[device_id] = metadata
+            now = time.time()
+            said = {k: v for k, v in metadata.items() if v not in (None, "", {})}
+            old = self.get(device_id) or {}
+            # An entry saved without "seen" had all its fields said when it was cached.
+            before = old["seen"] if "seen" in old else {
+                k: old["cached_at"] for k, v in old.items() if k != "cached_at" and v not in (None, "", {})}
+            seen = {k: t for k, t in before.items() if now - t <= self.max_age_seconds}
+            seen.update(dict.fromkeys(said, now))
+            kept = {k: old[k] for k in seen if k in old}
+            self.cache[device_id] = {**metadata, **kept, **said, "seen": seen, "cached_at": now}
             self._save_to_disk()
 
     def get(self, device_id: int) -> Optional[Dict[str, Any]]:
@@ -547,7 +583,8 @@ class WeSenseIngester:
 
     # ── Process LoRa reading ──────────────────────────────────────
 
-    def _process_lora_reading(self, topic: str, payload: bytes, network_source: str = "chirpstack"):
+    def _process_lora_reading(self, topic: str, payload: bytes, network_source: str = "chirpstack",
+                              radio: Optional[Dict[str, Any]] = None):
         """Process a LoRa SensorReadingV2 (merged with cached metadata)."""
         decoded = self._decode_sensor_reading(payload)
         if not decoded:
@@ -662,6 +699,7 @@ class WeSenseIngester:
                 "firmware_version": firmware_version,
                 "location_source": "gps",
                 "network_source": network_source,
+                **(radio or ttn_radio({})),
             })
 
         self.stats["lora_readings"] += 1
@@ -833,6 +871,7 @@ class WeSenseIngester:
                         f"wesense/v2/lora/{topic_device_id}",
                         payload_bytes,
                         network_source="ttn",
+                        radio=ttn_radio(uplink_message),
                     )
 
                 self.stats["ttn_uplinks"] += 1
