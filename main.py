@@ -205,6 +205,18 @@ DEPLOYMENT_TYPE_MAP = {
 }
 
 
+def ttn_radio(uplink_message: Dict[str, Any]) -> Dict[str, Any]:
+    """Speed and signal of an uplink as The Things Network reports them, at its strongest gateway."""
+    lora = uplink_message.get("settings", {}).get("data_rate", {}).get("lora", {})
+    heard = [g for g in uplink_message.get("rx_metadata", []) if g.get("rssi") is not None]
+    best = max(heard, key=lambda g: g["rssi"]) if heard else {}
+    return {
+        "lora_spreading_factor": lora.get("spreading_factor"),
+        "lora_rssi": best.get("rssi"),
+        "lora_snr": best.get("snr"),
+    }
+
+
 # ── MetadataCache (LoRa split-message support) ───────────────────────
 
 class MetadataCache:
@@ -220,7 +232,7 @@ class MetadataCache:
         self.cache: Dict[int, Dict[str, Any]] = {}
         self.cache_file = cache_file
         self.max_age_seconds = max_age_hours * 3600
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.logger = logging.getLogger("MetadataCache")
 
         if cache_file:
@@ -247,7 +259,12 @@ class MetadataCache:
             self.logger.warning("Failed to save metadata cache: %s", e)
 
     def update(self, device_id: int, metadata: Dict[str, Any]):
+        # A node splits its details over several packets when the radio is slow, so an
+        # empty field means "not in this packet" and keeps what an earlier one said.
         with self.lock:
+            old = self.get(device_id)
+            if old:
+                metadata = {**old, **{k: v for k, v in metadata.items() if v not in (None, "", {})}}
             metadata["cached_at"] = time.time()
             self.cache[device_id] = metadata
             self._save_to_disk()
@@ -547,7 +564,8 @@ class WeSenseIngester:
 
     # ── Process LoRa reading ──────────────────────────────────────
 
-    def _process_lora_reading(self, topic: str, payload: bytes, network_source: str = "chirpstack"):
+    def _process_lora_reading(self, topic: str, payload: bytes, network_source: str = "chirpstack",
+                              radio: Optional[Dict[str, Any]] = None):
         """Process a LoRa SensorReadingV2 (merged with cached metadata)."""
         decoded = self._decode_sensor_reading(payload)
         if not decoded:
@@ -662,6 +680,7 @@ class WeSenseIngester:
                 "firmware_version": firmware_version,
                 "location_source": "gps",
                 "network_source": network_source,
+                **(radio or ttn_radio({})),
             })
 
         self.stats["lora_readings"] += 1
@@ -833,6 +852,7 @@ class WeSenseIngester:
                         f"wesense/v2/lora/{topic_device_id}",
                         payload_bytes,
                         network_source="ttn",
+                        radio=ttn_radio(uplink_message),
                     )
 
                 self.stats["ttn_uplinks"] += 1
