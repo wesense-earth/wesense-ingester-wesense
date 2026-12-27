@@ -833,12 +833,19 @@ class WeSenseIngester:
                 "mqtt_connected": mqtt_connected,
             }), 200
 
+        @app.before_request
+        def ttn_refuse_strangers():
+            auth = request.authorization
+            if not request.path.startswith("/ttn/") or ttn_authorised(auth, webhook_secret):
+                return None
+            why = (f"wrong password ({len(auth.password or '')} characters, expected {len(webhook_secret)})"
+                   if auth and auth.type == "basic" else "no basic authentication")
+            self.logger.warning("[TTN] Refused %s: %s", request.path, why)
+            return jsonify({"error": "Unauthorised"}), 401
+
         @app.route("/ttn/uplink", methods=["POST"])
         def ttn_uplink():
             try:
-                if not ttn_authorised(request.authorization, webhook_secret):
-                    return jsonify({"error": "Unauthorised"}), 401
-
                 data = request.get_json()
                 if not data:
                     return jsonify({"error": "Empty payload"}), 400
@@ -935,6 +942,7 @@ class WeSenseIngester:
                     host=TTN_WEBHOOK_HOST, port=TTN_WEBHOOK_PORT, use_reloader=False
                 )
 
+        self.ttn_app = app
         thread = threading.Thread(target=run_server, daemon=True)
         thread.start()
 
