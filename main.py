@@ -28,7 +28,6 @@ import re
 import sys
 import threading
 import time
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -238,14 +237,6 @@ def ttn_authorised(auth, secret: str) -> bool:
     return bool(auth and auth.type == "basic" and hmac.compare_digest((auth.password or "").encode(), secret.encode()))
 
 
-def claims_allow(owner: str, password: str, mac: str) -> bool:
-    """Asks the station's claims service whether this owner's webhook may send for this board."""
-    body = json.dumps({"owner": owner, "password": password, "mac": mac}).encode()
-    request = urllib.request.Request("http://claims:8080/webhook", body, {"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=10) as reply:
-        return json.load(reply)["result"] == "allow"
-
-
 class MetadataCache:
     """
     In-memory cache for LoRa device metadata with disk persistence.
@@ -321,8 +312,6 @@ class MetadataCache:
 
 def topic_device_id(topic: str):
     """The device ID a board's messages carry, from the name it has in its topic (the MAC, reversed)."""
-    # Read exactly as the deploy repo's claims service reads it: a name the two took differently
-    # would get past the broker's claim check.
     found = re.fullmatch(r"wesense/v2/wifi/[^/]+/[^/]+/[^/]*_([0-9a-f]{12}|[0-9a-f]{16})", topic)
     if not found or not topic.isprintable():
         return None
@@ -863,20 +852,11 @@ class WeSenseIngester:
                 "mqtt_connected": mqtt_connected,
             }), 200
 
-        owner_logins = os.getenv("MQTT_OWNER_LOGINS") == "true"
-
-        def owner_of(auth):
-            """The owner ID, for a webhook that names one on a station with owner logins."""
-            found = re.fullmatch("owner-([0-9a-f]{16})", (auth and auth.username) or "")
-            return found[1] if found and owner_logins and auth.type == "basic" else None
-
         @app.before_request
         def ttn_refuse_strangers():
             auth = request.authorization
             if not request.path.startswith("/ttn/") or ttn_authorised(auth, webhook_secret):
                 return None
-            if owner_of(auth):   # may send uplinks only; each is checked against the board it is from
-                return None if request.path == "/ttn/uplink" else (jsonify({"status": "ok"}), 200)
             why = (f"wrong password ({len(auth.password or '')} characters, expected {len(webhook_secret)})"
                    if auth and auth.type == "basic" else "no basic authentication")
             self.logger.warning("[TTN] Refused %s: %s", request.path, why)
@@ -907,16 +887,6 @@ class WeSenseIngester:
                     payload_bytes = base64.b64decode(frm_payload_b64)
                 except Exception:
                     return jsonify({"error": "Invalid base64"}), 400
-
-                auth = request.authorization
-                if not ttn_authorised(auth, webhook_secret):
-                    decode = self._decode_device_metadata if f_port == 2 else self._decode_sensor_reading
-                    message = decode(payload_bytes)
-                    mac = f"{message['device_id_raw']:012x}" if message else ""
-                    if not message or not claims_allow(owner_of(auth), auth.password or "", mac):
-                        self.logger.warning("[TTN] Refused an uplink from %s: board %s is not %s's",
-                                            device_id, mac, auth.username)
-                        return jsonify({"error": "Not your board"}), 403
 
                 # Build topic-style device ID
                 topic_device_id = (
