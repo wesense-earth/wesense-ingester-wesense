@@ -195,6 +195,7 @@ BOARD_TYPE_MAP = {
     # Pre-calibrated commercial (100+)
     "WESENSE_SENTINEL": "WeSense Sentinel",
     "WESENSE_SCOUT": "WeSense Scout",
+    "WESENSE_SOLAR_NODE": "WeSense solar node",
 }
 
 DEPLOYMENT_TYPE_MAP = {
