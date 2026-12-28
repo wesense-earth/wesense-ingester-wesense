@@ -105,6 +105,7 @@ enum BoardType {
   // === Pre-calibrated commercial (100+) ===
   WESENSE_SENTINEL = 100;
   WESENSE_SCOUT = 101;
+  WESENSE_SOLAR_NODE = 102;       // WeSense solar node (ESP32-C6)
 }
 
 // CalibrationStatus - Current state of sensor calibration
