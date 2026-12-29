@@ -172,6 +172,9 @@ enum SensorModel {
   TMP117 = 13;                // TI high-precision temperature (±0.1°C)
   AXP2101 = 14;               // X-Powers PMU (battery management)
   MS5611 = 15;                 // TE Connectivity high-precision barometric pressure
+  SHT40 = 16;                  // SHT4x whose variant is known; SHT4X when it is not
+  SHT41 = 17;
+  SHT45 = 18;
 }
 
 // DeploymentType - Indoor/Outdoor classification
