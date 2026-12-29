@@ -142,6 +142,9 @@ SENSOR_MODEL_MAP = {
     "TMP117": "TMP117",
     "AXP2101": "AXP2101",
     "MS5611": "MS5611",
+    "SHT40": "SHT40",
+    "SHT41": "SHT41",
+    "SHT45": "SHT45",
 }
 
 BOARD_TYPE_MAP = {
