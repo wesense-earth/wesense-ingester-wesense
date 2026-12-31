@@ -144,6 +144,9 @@ enum ReadingType {
   POWER = 12;                 // mW
   BATTERY_LEVEL = 13;         // %
   GAS_RESISTANCE = 14;        // kOhm (BME680)
+  LIGHT_LEVEL = 15;           // lux
+  UV_INDEX = 16;              // UV index
+  NOISE_LEVEL = 17;           // dB(A)
 
   // Extended particle counts (WiFi only, v2.1)
   PC_03UM = 20;               // count/L (>0.3µm)
@@ -175,6 +178,15 @@ enum SensorModel {
   SHT40 = 16;                  // SHT4x whose variant is known; SHT4X when it is not
   SHT41 = 17;
   SHT45 = 18;
+  BMP5XX = 19;                // BMP580 or BMP581, which one not stated
+  BMP580 = 20;
+  BMP581 = 21;
+  BMP585 = 22;
+  INA226 = 23;                // TI current/voltage
+  TSL2591 = 24;               // ams OSRAM light
+  LTR390 = 25;                // Lite-On UV
+  SPS30 = 26;                 // Sensirion PM sensor
+  IM73D122 = 27;              // Infineon microphone (noise level)
 }
 
 // DeploymentType - Indoor/Outdoor classification
