@@ -75,6 +75,7 @@ enum BoardType {
   RAK4631 = 30;                   // nRF52840 + SX1262
   RAK11200 = 31;                  // ESP32 + SX1262
   RAK11310 = 32;                  // RP2040 + SX1262
+  RAK3312 = 33;                   // ESP32-S3 + SX1262
 
   // === Generic ESP32 variants (40-59) ===
   ESP32_DEVKIT = 40;              // ESP32 WROOM-32 / Generic
@@ -85,6 +86,7 @@ enum BoardType {
   ESP32_C2_DEVKIT = 45;
   ESP32_H2_DEVKIT = 46;           // Zigbee/Thread
   ESP8266_D1_MINI = 47;           // D1 Mini / NodeMCU
+  ESP32_C5_DEVKIT = 48;
 
   // === DFRobot boards (60-69) ===
   DFROBOT_ESP32_C6_BEETLE = 60;
